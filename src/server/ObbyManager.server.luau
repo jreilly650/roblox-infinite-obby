@@ -8,6 +8,43 @@ local ObbyFolder = Instance.new("Folder")
 ObbyFolder.Name = "Obby"
 ObbyFolder.Parent = workspace
 
+-- Function to create a fireworks display
+local function createFireworks(position)
+    task.spawn(function()
+        for _ = 1, 10 do
+            local firework = Instance.new("Part")
+            firework.Name = "Firework"
+            firework.Anchored = true
+            firework.CanCollide = false
+            firework.Transparency = 1
+            firework.Position = position + Vector3.new(math.random(-20, 20), 10 + math.random(0, 20), math.random(-20, 20))
+            firework.Parent = workspace
+            
+            local attachment = Instance.new("Attachment")
+            attachment.Parent = firework
+            
+            local particles = Instance.new("ParticleEmitter")
+            particles.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Constants.COLORS[math.random(#Constants.COLORS)]),
+                ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1))
+            })
+            particles.Size = NumberSequence.new(0.5, 0)
+            particles.Speed = NumberRange.new(20, 50)
+            particles.Lifetime = NumberRange.new(1, 2)
+            particles.Rate = 0
+            particles.Parent = attachment
+            
+            particles:Emit(100)
+            
+            task.delay(3, function()
+                firework:Destroy()
+            end)
+            
+            task.wait(0.5)
+        end
+    end)
+end
+
 -- Function to create a platform
 local function createPlatform(position, size, color, name)
     local part = Instance.new("Part")
@@ -25,10 +62,14 @@ local function createCheckpoint(position, stageNum)
     local spawn = Instance.new("SpawnLocation")
     spawn.Name = "Checkpoint" .. stageNum
     spawn.Size = Vector3.new(10, 1, 10)
-    spawn.Position = position + Vector3.new(0, 0.5, 0)
+    -- Calculate target position and orientation
+    local spawnPos = position + Vector3.new(0, 0.5, 0)
+    -- Face towards positive Z (progression direction)
+    spawn.CFrame = CFrame.lookAt(spawnPos, spawnPos + Vector3.new(0, 0, 1))
+    
     spawn.Anchored = true
     spawn.CanCollide = true
-    spawn.Neutral = false
+    spawn.Neutral = true
     spawn.AllowTeamChangeOnTouch = true
     spawn.Duration = 0
     spawn.Parent = ObbyFolder
@@ -40,16 +81,30 @@ local function createCheckpoint(position, stageNum)
     spawn.Color = Color3.fromRGB(255, 255, 255)
     spawn.Transparency = 0.5
     
-    -- Touch event to update leaderstats
+    -- Touch event to update leaderstats and respawn location
     spawn.Touched:Connect(function(hit)
         local character = hit.Parent
         local player = Players:GetPlayerFromCharacter(character)
         if player then
+            -- Update RespawnLocation so Roblox handles the spawn automatically
+            player.RespawnLocation = spawn
+            
             local leaderstats = player:FindFirstChild("leaderstats")
             if leaderstats then
                 local stage = leaderstats:FindFirstChild("Stage")
-                if stage and stage.Value < stageNum then
-                    stage.Value = stageNum
+                if stage then
+                    if stage.Value < stageNum then
+                        stage.Value = stageNum
+                        -- Trigger fireworks if it's the last stage
+                        if stageNum == Constants.TOTAL_LEVELS then
+                            local Events = ReplicatedStorage:FindFirstChild("Events")
+                            local CelebrateEvent = Events and Events:FindFirstChild("CelebrateEvent")
+                            if CelebrateEvent then
+                                CelebrateEvent:FireClient(player)
+                            end
+                            createFireworks(spawn.Position)
+                        end
+                    end
                 end
             end
         end
@@ -174,16 +229,12 @@ Players.PlayerAdded:Connect(function(player)
     stage.Value = 1
     stage.Parent = leaderstats
     
-    player.CharacterAdded:Connect(function(character)
-        -- Wait for character to be in workspace
-        task.wait(0.1)
-        
-        -- Teleport player to their current stage
-        local currentStage = stage.Value
-        local checkpoint = ObbyFolder:FindFirstChild("Checkpoint" .. currentStage)
-        if checkpoint then
-            character:SetPrimaryPartCFrame(checkpoint.CFrame + Vector3.new(0, 3, 0))
-        end
+    -- Set initial respawn location to the start
+    task.spawn(function()
+        local startCheckpoint = ObbyFolder:WaitForChild("Checkpoint1")
+        player.RespawnLocation = startCheckpoint
+        -- Force a load character for the first time to ensure they start at the right spot
+        player:LoadCharacter()
     end)
 end)
 

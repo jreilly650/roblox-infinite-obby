@@ -46,11 +46,11 @@ local function createFireworks(position)
 end
 
 -- Function to create a platform
-local function createPlatform(position, size, color, name)
+local function createPlatform(cframe, size, color, name)
     local part = Instance.new("Part")
     part.Name = name or "Platform"
     part.Size = size
-    part.Position = position
+    part.CFrame = cframe
     part.Color = color
     part.Anchored = true
     part.Parent = ObbyFolder
@@ -58,14 +58,12 @@ local function createPlatform(position, size, color, name)
 end
 
 -- Function to create a checkpoint
-local function createCheckpoint(position, stageNum)
+local function createCheckpoint(cframe, stageNum)
     local spawn = Instance.new("SpawnLocation")
     spawn.Name = "Checkpoint" .. stageNum
     spawn.Size = Vector3.new(10, 1, 10)
-    -- Calculate target position and orientation
-    local spawnPos = position + Vector3.new(0, 0.5, 0)
-    -- Face towards positive Z (progression direction)
-    spawn.CFrame = CFrame.lookAt(spawnPos, spawnPos + Vector3.new(0, 0, 1))
+    -- Shift up slightly to prevent clipping
+    spawn.CFrame = cframe * CFrame.new(0, 0.5, 0)
     
     spawn.Anchored = true
     spawn.CanCollide = true
@@ -167,55 +165,72 @@ local function createSpinner(position, size, color)
 end
 
 -- Generate levels
-local currentPos = Vector3.new(0, 50, -20) -- Start higher up and back a bit
+-- Spiral settings
+local SPIRAL_RADIUS = 60
+local HEIGHT_PER_LEVEL = 6
+local ANGLE_INCREMENT = math.rad(25)
 
--- Initial platform
-createPlatform(currentPos, Constants.PLATFORM_SIZE * 2, Color3.fromRGB(100, 100, 100), "StartPlatform")
-createCheckpoint(currentPos, 1)
+local function getStageCFrame(i)
+    local angle = (i - 1) * ANGLE_INCREMENT
+    local height = (i - 1) * HEIGHT_PER_LEVEL
+    local pos = Vector3.new(math.cos(angle) * SPIRAL_RADIUS, height, math.sin(angle) * SPIRAL_RADIUS)
+    
+    -- Face the next position in the spiral
+    local nextAngle = i * ANGLE_INCREMENT
+    local nextPos = Vector3.new(math.cos(nextAngle) * SPIRAL_RADIUS, height + HEIGHT_PER_LEVEL, math.sin(nextAngle) * SPIRAL_RADIUS)
+    
+    return CFrame.lookAt(pos, nextPos)
+end
+
+-- Generate levels
+-- Initial platform at ground level
+local startCFrame = getStageCFrame(1)
+createPlatform(startCFrame, Constants.PLATFORM_SIZE * 2, Color3.fromRGB(100, 100, 100), "StartPlatform")
+createCheckpoint(startCFrame, 1)
 
 for i = 2, Constants.TOTAL_LEVELS do
     local color = Constants.COLORS[(i % #Constants.COLORS) + 1]
     
-    -- Move to next position
-    currentPos = currentPos + Vector3.new(0, 0, Constants.OBSTACLE_SPACING)
+    local prevCFrame = getStageCFrame(i - 1)
+    local nextCFrame = getStageCFrame(i)
     
     -- Obstacle variation
     local obstacleType = i % 4
     if obstacleType == 0 then
-        -- Jump sequence
+        -- Jump sequence along the curve
         for j = 1, 3 do
-            local jumpPos = currentPos - Vector3.new(0, 0, Constants.OBSTACLE_SPACING * (1 - j/4))
-            createPlatform(jumpPos + Vector3.new(math.random(-3, 3), 0, 0), Vector3.new(8, 1, 8), color)
+            local t = j / 4
+            local jumpCFrame = prevCFrame:Lerp(nextCFrame, t)
+            createPlatform(jumpCFrame * CFrame.new(math.random(-3, 3), 0, 0), Vector3.new(8, 1, 8), color)
         end
     elseif obstacleType == 1 then
-        -- Killer floor with gaps
-        local killFloorPos = currentPos - Vector3.new(0, 0, Constants.OBSTACLE_SPACING / 2)
-        createKillPart(killFloorPos, Vector3.new(20, 0.5, Constants.OBSTACLE_SPACING - 10))
-        -- Path of platforms across the kill floor
+        -- Killer floor
+        local midCFrame = prevCFrame:Lerp(nextCFrame, 0.5)
+        createKillPart(midCFrame.Position, Vector3.new(12, 0.5, 12))
+        -- Path of platforms
         for j = 1, 3 do
-            local pathPos = currentPos - Vector3.new(0, 0, Constants.OBSTACLE_SPACING * (1 - j/4))
-            createPlatform(pathPos + Vector3.new(math.sin(j) * 3, 0, 0), Vector3.new(8, 1.1, 8), color)
+            local t = j / 4
+            local pathCFrame = prevCFrame:Lerp(nextCFrame, t)
+            createPlatform(pathCFrame * CFrame.new(math.sin(j * 2) * 4, 0, 0), Vector3.new(8, 1.1, 8), color)
         end
     elseif obstacleType == 2 then
         -- Spinning bars
-        local bridgePos = currentPos - Vector3.new(0, 0, Constants.OBSTACLE_SPACING / 2)
-        createPlatform(bridgePos, Vector3.new(6, 1, Constants.OBSTACLE_SPACING - 5), color)
-        createSpinner(bridgePos + Vector3.new(0, 2, 0), Vector3.new(12, 1, 1), Color3.fromRGB(255, 100, 0))
+        local midCFrame = prevCFrame:Lerp(nextCFrame, 0.5)
+        createPlatform(midCFrame, Vector3.new(6, 1, 15), color)
+        createSpinner(midCFrame.Position + Vector3.new(0, 2, 0), Vector3.new(12, 1, 1), Color3.fromRGB(255, 100, 0))
     else
-        -- Simple bridge with moving parts
-        local bridgePos = currentPos - Vector3.new(0, 0, Constants.OBSTACLE_SPACING / 2)
-        createPlatform(bridgePos, Vector3.new(4, 1, Constants.OBSTACLE_SPACING - 5), color)
+        -- Simple bridge
+        local midCFrame = prevCFrame:Lerp(nextCFrame, 0.5)
+        createPlatform(midCFrame, Vector3.new(4, 1, 20), color)
         
-        -- Add only one floating kill part if any
         if math.random() > 0.5 then
-            local partPos = bridgePos + Vector3.new(0, 1.5, 0)
-            createKillPart(partPos, Vector3.new(4, 4, 4))
+            createKillPart(midCFrame.Position + Vector3.new(0, 1, 0), Vector3.new(4, 1, 4))
         end
     end
     
     -- Create the next checkpoint platform
-    createPlatform(currentPos, Constants.PLATFORM_SIZE, color, "Stage" .. i)
-    createCheckpoint(currentPos, i)
+    createPlatform(nextCFrame, Constants.PLATFORM_SIZE, color, "Stage" .. i)
+    createCheckpoint(nextCFrame, i)
 end
 
 -- Leaderstats setup

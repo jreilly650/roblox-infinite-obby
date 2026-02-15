@@ -10,6 +10,9 @@
         "$className": "Folder",
         "CelebrateEvent": {
           "$className": "RemoteEvent"
+        },
+        "ToggleFlyEvent": {
+          "$className": "RemoteEvent"
         }
       }
     },
@@ -68,6 +71,25 @@
     "SoundService": {
       "$properties": {
         "RespectFilteringEnabled": true
+      }
+    },
+    "TextChatService": {
+      "$properties": {
+        "ChatVersion": "TextChatService"
+      },
+      "FlyCommand": {
+        "$className": "TextChatCommand",
+        "$properties": {
+          "PrimaryAlias": "/fly",
+          "SecondaryAlias": "/f"
+        }
+      },
+      "NoFlyCommand": {
+        "$className": "TextChatCommand",
+        "$properties": {
+          "PrimaryAlias": "/nofly",
+          "SecondaryAlias": "/nf"
+        }
       }
     }
   }

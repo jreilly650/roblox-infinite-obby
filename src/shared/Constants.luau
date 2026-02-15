@@ -9,7 +9,7 @@ local Constants = {
     STAGE_INCREMENT = 20,
     PLATFORM_SIZE = Vector3.new(16, 1, 16),
     OBSTACLE_SPACING = 28,
-    TOTAL_LEVELS = 2,
+    TOTAL_LEVELS = 5000,
     COLORS = {
         Color3.fromRGB(255, 89, 89), -- Red
         Color3.fromRGB(255, 170, 0), -- Orange
